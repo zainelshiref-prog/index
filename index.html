@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>الجرد اليومي</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#1d2733;--mut:#6b7785;--line:#dde3ea;--pri:#0f766e;--neg:#c0392b;--pos:#1e7e34;--ok:#6b7785}
 *{box-sizing:border-box}
@@ -41,7 +40,7 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 .copy:disabled{opacity:.5}
 .send{display:block;text-align:center;text-decoration:none}.send.off{opacity:.5;pointer-events:none}
 .clear{background:none;border:0;color:var(--mut);font-size:13px;text-decoration:underline;margin-top:6px;width:100%}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:20;display:flex;align-items:center;justify-content:center;padding:14px}.ov[hidden]{display:none}.ovbox{background:#fff;border-radius:14px;padding:12px;width:100%;max-width:420px}.ovbox button{width:100%;margin-top:8px;padding:11px;border:0;border-radius:9px;background:#eef1f4;font:inherit}.pl div{padding:11px;border-bottom:1px solid var(--line)}.pl div:active{background:#e6f4f2}.warn{color:var(--neg);font-size:13px;margin-top:4px}
+.warn{color:var(--neg);font-size:13px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -53,11 +52,8 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
   </div>
   <div id="items"></div>
   <button class="add" id="addBtn">➕ إضافة صنف</button>
-  <button class="add" id="scanBtn" style="margin-top:8px">📷 مسح باركود</button>
   <button class="clear" id="clearBtn">مسح كل الأصناف وبدء جرد جديد</button>
 </div>
-<div class="ov" id="scanOv" hidden><div class="ovbox"><div id="reader"></div><button id="scanCancel">إلغاء</button></div></div>
-<div class="ov" id="pickOv" hidden><div class="ovbox"><div style="margin-bottom:8px">باركود جديد <b id="pickCode" dir="ltr"></b><br>اختار الصنف اللي يخصه (هيتفتكر بعد كده)</div><input id="pickQ" placeholder="اكتب جزء من اسم الصنف" autocomplete="off"><div id="pickList" class="pl" style="max-height:280px;overflow:auto;margin-top:6px"></div><button id="pickCancel">إلغاء</button></div></div>
 <div class="bar"><div class="in">
   <div class="sum" id="sum">لسه مفيش أصناف</div>
   <a class="send off" id="sendBtn" target="_blank" rel="noopener">📤 إرسال التقرير على واتساب</a>
@@ -189,53 +185,6 @@ $("copyBtn").onclick=function(){
 };
 function fallbackCopy(t){var x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy");msg("تم نسخ التقرير ✓");}catch(e){msg("تعذر النسخ",true);}document.body.removeChild(x);}
 
-
-/* ===== مسح الباركود ===== */
-var BKEY="inv_bar_v1", BAR={}, scanner=null, pickCodeVal="", pickList=[];
-try{BAR=JSON.parse(ls("get",BKEY)||"{}")||{};}catch(e){BAR={};}
-function saveBar(){ls("set",BKEY,JSON.stringify(BAR));}
-function addItemByName(name){
-  var p=PRODUCTS.filter(function(x){return x.n===name})[0]; if(!p)return;
-  var ex=rows.filter(function(r){return r.name===p.n})[0];
-  if(!ex){ex={id:++uid,name:p.n,unit:p.u,units:[],inCat:true,sys:"",act:"",reason:""};rows.push(ex);}
-  save();render();msg("✓ "+p.n);
-  var f=document.querySelector('.item[data-id="'+ex.id+'"] '+(ex.sys===""?'.sys':'.act')); if(f){f.focus();f.scrollIntoView({block:"center"});}
-}
-function onCode(code){
-  code=String(code).trim();
-  if(BAR[code]) addItemByName(BAR[code]); else openPick(code);
-}
-function closeScan(cb){
-  var sc=scanner; scanner=null; $("scanOv").hidden=true;
-  if(!sc){if(cb)cb();return;}
-  sc.stop().then(function(){try{sc.clear();}catch(e){}}).catch(function(){}).then(function(){if(cb)cb();});
-}
-function openScan(){
-  if(typeof Html5Qrcode==="undefined"){msg("مكتبة المسح مش متحملة — اتأكد من النت",true);return;}
-  $("scanOv").hidden=false;
-  var F=Html5QrcodeSupportedFormats;
-  scanner=new Html5Qrcode("reader",{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF],verbose:false});
-  scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:260,height:130}},
-    function(code){ if(!scanner)return; closeScan(function(){onCode(code);}); },function(){})
-   .catch(function(){closeScan();msg("تعذر فتح الكاميرا — اسمح للصفحة باستخدام الكاميرا",true);});
-}
-function openPick(code){
-  pickCodeVal=code; $("pickCode").textContent=code; $("pickQ").value=""; renderPick(); $("pickOv").hidden=false; $("pickQ").focus();
-}
-function renderPick(){
-  var q=norm($("pickQ").value), box=$("pickList");
-  if(!q){box.innerHTML='<div style="color:#6b7785">اكتب جزء من اسم الصنف</div>';pickList=[];return;}
-  pickList=PRODUCTS.filter(function(p){return norm(p.n).indexOf(q)>-1}).slice(0,30);
-  box.innerHTML=pickList.map(function(p,i){return '<div data-i="'+i+'">'+p.n+' <span style="color:#6b7785;font-size:13px">('+p.u+')</span></div>';}).join("")||'<div style="color:#6b7785">مفيش نتيجة</div>';
-}
-$("scanBtn").onclick=openScan;
-$("scanCancel").onclick=function(){closeScan();};
-$("pickQ").addEventListener("input",renderPick);
-$("pickCancel").onclick=function(){$("pickOv").hidden=true;};
-$("pickList").addEventListener("click",function(e){
-  var d=e.target.closest("div[data-i]"); if(!d)return;
-  var p=pickList[+d.dataset.i]; BAR[pickCodeVal]=p.n; saveBar(); $("pickOv").hidden=true; addItemByName(p.n);
-});
 
 $("sendBtn").addEventListener("click",function(){if(!this.classList.contains("off"))this.href="https://wa.me/?text="+encodeURIComponent(buildText());});
 load(); render();
