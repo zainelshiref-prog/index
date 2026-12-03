@@ -38,7 +38,9 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 .send{width:100%;padding:14px;border:0;border-radius:11px;background:#25d366;color:#073b1d;font-size:17px;font-weight:700}
 .copy{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--mut);font-size:14px;margin-top:6px}
 .copy:disabled{opacity:.5}
-.send{display:block;text-align:center;text-decoration:none}.send.off{opacity:.5;pointer-events:none}
+.send{display:block;text-align:center;text-decoration:none;cursor:pointer}.send.off{opacity:.5;pointer-events:none}
+.send2{display:block;text-align:center;text-decoration:none;width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--mut);font-size:13px;margin-top:6px}
+.send2.off{opacity:.5;pointer-events:none}
 .clear{background:none;border:0;color:var(--mut);font-size:13px;text-decoration:underline;margin-top:6px;width:100%}
 .warn{color:var(--neg);font-size:13px;margin-top:4px}
 </style>
@@ -56,8 +58,9 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 </div>
 <div class="bar"><div class="in">
   <div class="sum" id="sum">لسه مفيش أصناف</div>
-  <a class="send off" id="sendBtn" target="_blank" rel="noopener">📤 إرسال التقرير على واتساب</a>
-  <button class="copy" id="copyBtn" disabled>📋 نسخ التقرير (احتياطي)</button>
+  <button class="send off" id="imgBtn" disabled>🖼️ إرسال تقرير كصورة (واتساب)</button>
+  <a class="send2 off" id="sendBtn" target="_blank" rel="noopener">📤 إرسال كنص (بديل)</a>
+  <button class="copy" id="copyBtn" disabled>📋 نسخ التقرير نصي</button>
   <div class="sum" id="msg" style="margin:6px 0 0"></div>
 </div></div>
 
@@ -120,6 +123,7 @@ function update(){
   var neg=done.filter(function(r){return diffOf(r)<0}).length, pos=done.filter(function(r){return diffOf(r)>0}).length;
   $("sum").textContent = rows.length? ("مكتمل "+done.length+" من "+rows.length+" • نقص "+neg+" • زيادة "+pos+" • مطابق "+(done.length-neg-pos)) : "لسه مفيش أصناف";
   var okAll=done.length>0 && done.length===rows.length && $("cashier").value.trim(); var sb=$("sendBtn"); if(okAll){sb.classList.remove("off");sb.href="https://wa.me/?text="+encodeURIComponent(buildText());}else{sb.classList.add("off");sb.removeAttribute("href");} $("copyBtn").disabled=!okAll;
+  var ib=$("imgBtn"); if(okAll){ib.classList.remove("off");ib.disabled=false;}else{ib.classList.add("off");ib.disabled=true;}
 }
 function find(id){return rows.filter(function(r){return r.id==id})[0];}
 
@@ -161,19 +165,39 @@ box.addEventListener("focusout",function(e){
 });
 
 
+function diffRows(){
+  var withDiff=[], matched=[];
+  rows.forEach(function(r){
+    var df=diffOf(r);
+    if(df===0) matched.push(r); else withDiff.push({r:r,df:df});
+  });
+  withDiff.sort(function(a,b){return Math.abs(b.df)-Math.abs(a.df);});
+  return {withDiff:withDiff, matched:matched};
+}
 function buildText(){
-  var L=[], d=new Date(), neg=0,pos=0,ok=0;
+  var L=[], d=new Date();
+  var dr=diffRows(), withDiff=dr.withDiff, matched=dr.matched;
+
   L.push("📋 *تقرير الجرد اليومي*");
   L.push("👤 الكاشير: "+$("cashier").value.trim());
   L.push("📅 "+todayStr()+" — "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}));
   L.push("────────────");
-  rows.forEach(function(r,i){
-    var df=diffOf(r), tag;
-    if(df<0){neg++;tag="🔴 نقص "+fmt(Math.abs(df));} else if(df>0){pos++;tag="🟢 زيادة "+fmt(df);} else {ok++;tag="✅ مطابق";}
-    L.push((i+1)+") *"+r.name+"* ("+r.unit+")");
-    L.push("   السيستم: "+fmt(num(r.sys))+" | الفعلي: "+fmt(num(r.act))+" | "+tag);
-  });
+
+  if(withDiff.length){
+    L.push("⚠️ *"+withDiff.length+" صنف فيه فرق* (الأكبر أولًا):");
+    L.push("");
+    withDiff.forEach(function(x,i){
+      var r=x.r, df=x.df;
+      var tag = df<0 ? ("🔴 نقص "+fmt(Math.abs(df))) : ("🟢 زيادة "+fmt(df));
+      L.push((i+1)+") *"+r.name+"* ("+r.unit+") — "+tag);
+      L.push("   سيستم "+fmt(num(r.sys))+" ⟶ فعلي "+fmt(num(r.act)));
+    });
+  } else {
+    L.push("🎉 مفيش ولا صنف فيه فرق");
+  }
+
   L.push("────────────");
+  L.push("✅ مطابق: "+matched.length+" صنف");
   L.push("إجمالي الأصناف المجرودة: "+rows.length);
   return L.join("\n");
 }
@@ -185,6 +209,123 @@ $("copyBtn").onclick=function(){
 };
 function fallbackCopy(t){var x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy");msg("تم نسخ التقرير ✓");}catch(e){msg("تعذر النسخ",true);}document.body.removeChild(x);}
 
+/* ===== تقرير كصورة (جدول) ===== */
+function isAr(s){return /[؀-ۿ]/.test(s);}
+function fitText(ctx,text,maxW){
+  if(ctx.measureText(text).width<=maxW) return text;
+  var t=text;
+  while(t.length>1 && ctx.measureText(t+"…").width>maxW) t=t.slice(0,-1);
+  return t+"…";
+}
+function drawReportCanvas(){
+  var dr=diffRows(), withDiff=dr.withDiff, matched=dr.matched;
+  var FONT="Tahoma, Arial, sans-serif";
+  var scale=2, pad=16;
+  var colIdx=34, colSys=72, colAct=72, colDiff=96;
+  var tmp=document.createElement("canvas"), tctx=tmp.getContext("2d");
+  tctx.font="15px "+FONT;
+  var nameW=140;
+  withDiff.forEach(function(x){
+    var w=tctx.measureText(x.r.name+" ("+x.r.unit+")").width;
+    if(w>nameW) nameW=w;
+  });
+  nameW=Math.min(260,nameW+16);
+  var tableW=colDiff+colAct+colSys+nameW+colIdx;
+  var W=tableW+pad*2;
+  var titleH=72, headH=36, rowH=42, footH=56;
+  var bodyH = withDiff.length? rowH*withDiff.length : 48;
+  var H=titleH+headH+bodyH+footH+pad;
+
+  var canvas=document.createElement("canvas");
+  canvas.width=Math.round(W*scale); canvas.height=Math.round(H*scale);
+  var ctx=canvas.getContext("2d"); ctx.scale(scale,scale);
+  ctx.textBaseline="middle";
+
+  ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#0f766e"; ctx.fillRect(0,0,W,titleH);
+  ctx.fillStyle="#ffffff"; ctx.textAlign="center"; ctx.direction="rtl";
+  ctx.font="bold 19px "+FONT;
+  ctx.fillText("تقرير الجرد اليومي",W/2,27);
+  ctx.font="13px "+FONT;
+  var d=new Date();
+  var cashier=$("cashier").value.trim()||"—";
+  ctx.fillText(cashier+"   •   "+todayStr()+" — "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}),W/2,52);
+
+  var y=titleH;
+  var xDiff=pad, xAct=xDiff+colDiff, xSys=xAct+colAct, xName=xSys+colSys, xIdx=xName+nameW;
+
+  ctx.fillStyle="#e6f4f2"; ctx.fillRect(0,y,W,headH);
+  ctx.fillStyle="#0f766e"; ctx.font="bold 13px "+FONT; ctx.textAlign="center"; ctx.direction="rtl";
+  ctx.fillText("الفرق",xDiff+colDiff/2,y+headH/2);
+  ctx.fillText("فعلي",xAct+colAct/2,y+headH/2);
+  ctx.fillText("سيستم",xSys+colSys/2,y+headH/2);
+  ctx.textAlign="right";
+  ctx.fillText("الصنف",xName+nameW-8,y+headH/2);
+  ctx.textAlign="center";
+  ctx.fillText("#",xIdx+colIdx/2,y+headH/2);
+  y+=headH;
+
+  if(!withDiff.length){
+    ctx.fillStyle="#1e7e34"; ctx.font="bold 15px "+FONT; ctx.textAlign="center"; ctx.direction="rtl";
+    ctx.fillText("🎉 مفيش ولا صنف فيه فرق",W/2,y+bodyH/2);
+    y+=bodyH;
+  } else {
+    withDiff.forEach(function(x,i){
+      var r=x.r, df=x.df;
+      if(i%2===1){ctx.fillStyle="#f7f9fa";ctx.fillRect(0,y,W,rowH);}
+      var neg=df<0;
+      ctx.fillStyle=neg?"#fdecea":"#e8f5ea"; ctx.fillRect(xDiff,y,colDiff,rowH);
+      ctx.fillStyle=neg?"#c0392b":"#1e7e34"; ctx.font="bold 14px "+FONT; ctx.textAlign="center"; ctx.direction="ltr";
+      ctx.fillText((neg?"-":"+")+fmt(Math.abs(df)),xDiff+colDiff/2,y+rowH/2);
+
+      ctx.fillStyle="#1d2733"; ctx.font="14px "+FONT; ctx.direction="ltr";
+      ctx.fillText(fmt(num(r.act)),xAct+colAct/2,y+rowH/2);
+      ctx.fillText(fmt(num(r.sys)),xSys+colSys/2,y+rowH/2);
+
+      ctx.textAlign="right"; ctx.direction="rtl"; ctx.font="14px "+FONT;
+      var label=fitText(ctx,r.name+" ("+r.unit+")",nameW-16);
+      ctx.fillText(label,xName+nameW-8,y+rowH/2);
+
+      ctx.fillStyle="#6b7785"; ctx.textAlign="center"; ctx.direction="ltr"; ctx.font="13px "+FONT;
+      ctx.fillText(String(i+1),xIdx+colIdx/2,y+rowH/2);
+
+      ctx.strokeStyle="#e5e9ed"; ctx.beginPath(); ctx.moveTo(0,y+rowH); ctx.lineTo(W,y+rowH); ctx.stroke();
+      y+=rowH;
+    });
+  }
+
+  ctx.fillStyle="#f4f6f8"; ctx.fillRect(0,y,W,footH);
+  ctx.fillStyle="#1d2733"; ctx.font="bold 13px "+FONT; ctx.textAlign="center"; ctx.direction="rtl";
+  ctx.fillText("✅ مطابق: "+matched.length+" صنف   •   الإجمالي: "+rows.length+" صنف",W/2,y+footH/2);
+
+  return canvas;
+}
+$("imgBtn").onclick=function(){
+  if(this.classList.contains("off")) return;
+  var canvas;
+  try{ canvas=drawReportCanvas(); }catch(e){ msg("تعذر إنشاء الصورة",true); return; }
+  canvas.toBlob(function(blob){
+    if(!blob){ msg("تعذر إنشاء الصورة",true); return; }
+    var fname="جرد-"+new Date().toLocaleDateString("en-CA")+".png";
+    var file;
+    try{ file=new File([blob],fname,{type:"image/png"}); }catch(e){ file=null; }
+    if(file && navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:"تقرير الجرد اليومي"}).then(function(){msg("تم فتح مشاركة الصورة ✓");}).catch(function(err){
+        if(err && err.name==="AbortError"){return;}
+        downloadBlob(blob,fname);
+      });
+    } else {
+      downloadBlob(blob,fname);
+    }
+  },"image/png");
+};
+function downloadBlob(blob,fname){
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a"); a.href=url; a.download=fname;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url);},4000);
+  msg("تم حفظ صورة التقرير — افتح واتساب وأرفقها من المعرض");
+}
 
 $("sendBtn").addEventListener("click",function(){if(!this.classList.contains("off"))this.href="https://wa.me/?text="+encodeURIComponent(buildText());});
 load(); render();
