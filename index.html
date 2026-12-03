@@ -54,7 +54,7 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 </div>
 <div class="bar"><div class="in">
   <div class="sum" id="sum">لسه مفيش أصناف</div>
-  <button class="send off" id="imgBtn" disabled>🖼️ إرسال تقرير كصورة (واتساب)</button>
+  <button class="send off" id="sendBtn" disabled>📤 إرسال التقرير (نص) واتساب</button>
   <div class="sum" id="msg" style="margin:6px 0 0"></div>
 </div></div>
 
@@ -117,7 +117,7 @@ function update(){
   var neg=done.filter(function(r){return diffOf(r)<0}).length, pos=done.filter(function(r){return diffOf(r)>0}).length;
   $("sum").textContent = rows.length? ("مكتمل "+done.length+" من "+rows.length+" • نقص "+neg+" • زيادة "+pos+" • مطابق "+(done.length-neg-pos)) : "لسه مفيش أصناف";
   var okAll=done.length>0 && done.length===rows.length && $("cashier").value.trim();
-  var ib=$("imgBtn"); if(okAll){ib.classList.remove("off");ib.disabled=false;}else{ib.classList.add("off");ib.disabled=true;}
+  var ib=$("sendBtn"); if(okAll){ib.classList.remove("off");ib.disabled=false;}else{ib.classList.add("off");ib.disabled=true;}
   fitBarSpaceReal();
 }
 function find(id){return rows.filter(function(r){return r.id==id})[0];}
@@ -262,32 +262,55 @@ function drawReportCanvas(){
 
   return canvas;
 }
-$("imgBtn").onclick=function(){
-  if(this.classList.contains("off")) return;
-  var canvas;
-  try{ canvas=drawReportCanvas(); }catch(e){ msg("تعذر إنشاء الصورة",true); return; }
-  canvas.toBlob(function(blob){
-    if(!blob){ msg("تعذر إنشاء الصورة",true); return; }
-    var fname="جرد-"+new Date().toLocaleDateString("en-CA")+".png";
-    var file;
-    try{ file=new File([blob],fname,{type:"image/png"}); }catch(e){ file=null; }
-    if(file && navigator.canShare && navigator.canShare({files:[file]})){
-      navigator.share({files:[file],title:"تقرير الجرد اليومي"}).then(function(){msg("تم فتح مشاركة الصورة ✓");}).catch(function(err){
-        if(err && err.name==="AbortError"){return;}
-        downloadBlob(blob,fname);
-      });
-    } else {
-      downloadBlob(blob,fname);
-    }
-  },"image/png");
-};
-function downloadBlob(blob,fname){
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement("a"); a.href=url; a.download=fname;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(function(){URL.revokeObjectURL(url);},4000);
-  msg("تم حفظ صورة التقرير — افتح واتساب وأرفقها من المعرض");
+/* ===== تقرير كنص (واتساب) ===== */
+function buildReportText(){
+  var dr=diffRows(), withDiff=dr.withDiff, matched=dr.matched;
+  var cashier=$("cashier").value.trim()||"—";
+  var d=new Date();
+  var lines=[];
+  lines.push("📋 تقرير الجرد اليومي");
+  lines.push(cashier+" • "+todayStr()+" — "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}));
+  lines.push("");
+  if(!withDiff.length){
+    lines.push("🎉 مفيش ولا صنف فيه فرق");
+  } else {
+    withDiff.forEach(function(x){
+      var r=x.r, df=x.df;
+      var sign=df<0?"-":"+";
+      var codePart=r.code?("كود "+r.code+" - "):"";
+      lines.push(codePart+r.name+" ("+r.unit+")");
+      lines.push("سيستم: "+fmt(num(r.sys))+"   فعلي: "+fmt(num(r.act))+"   الفرق: "+sign+fmt(Math.abs(df)));
+      lines.push("");
+    });
+  }
+  lines.push("");
+  lines.push("✅ مطابق: "+matched.length+" صنف  •  الإجمالي: "+rows.length+" صنف");
+  return lines.join("\n");
 }
+function copyText(t){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(t);
+  }
+  var ta=document.createElement("textarea"); ta.value=t; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try{document.execCommand("copy");}catch(e){}
+  document.body.removeChild(ta);
+  return Promise.resolve();
+}
+$("sendBtn").onclick=function(){
+  if(this.classList.contains("off")) return;
+  var text;
+  try{ text=buildReportText(); }catch(e){ msg("تعذر إنشاء التقرير",true); return; }
+  var waUrl="https://wa.me/?text="+encodeURIComponent(text);
+  if(navigator.share){
+    navigator.share({text:text,title:"تقرير الجرد اليومي"}).then(function(){msg("تم فتح مشاركة التقرير ✓");}).catch(function(err){
+      if(err && err.name==="AbortError"){return;}
+      copyText(text).then(function(){ window.open(waUrl,"_blank"); msg("تم نسخ التقرير وفتح واتساب — الصقه لو مجاش تلقائي"); });
+    });
+  } else {
+    copyText(text).then(function(){ window.open(waUrl,"_blank"); msg("تم نسخ التقرير وفتح واتساب — الصقه لو مجاش تلقائي"); });
+  }
+};
 
 function fitBarSpaceReal(){document.body.style.paddingBottom=(document.querySelector(".bar").offsetHeight+20)+"px";}
 window.addEventListener("resize",fitBarSpaceReal);
