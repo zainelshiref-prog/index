@@ -123,7 +123,7 @@ function update(){
 function find(id){return rows.filter(function(r){return r.id==id})[0];}
 
 $("addBtn").onclick=function(){
-  rows.push({id:++uid,name:"",unit:"قطعه",units:[],inCat:false,sys:"",act:"",reason:""});
+  rows.push({id:++uid,name:"",unit:"قطعه",units:[],inCat:false,code:"",sys:"",act:"",reason:""});
   save();render();
   var inputs=document.querySelectorAll(".nm"); inputs[inputs.length-1].focus();
 };
@@ -133,7 +133,7 @@ var box=$("items");
 box.addEventListener("input",function(e){
   var c=e.target.closest(".item"); if(!c) return; var r=find(c.dataset.id);
   if(e.target.classList.contains("nm")){
-    r.name=e.target.value; r.inCat=false;
+    r.name=e.target.value; r.inCat=false; r.code="";
     var q=norm(e.target.value), s=c.querySelector(".sugg");
     if(!q){s.hidden=true;save();return;}
     var m=PRODUCTS.filter(function(p){return norm(p.n).indexOf(q)>-1}).slice(0,8);
@@ -146,8 +146,8 @@ box.addEventListener("click",function(e){
   var c=e.target.closest(".item"); if(!c) return; var r=find(c.dataset.id);
   var sg=e.target.closest(".sugg div");
   if(sg){
-    if(sg.dataset.free){r.inCat=false;r.unit="قطعه";}
-    else{var p=PRODUCTS[+sg.dataset.i];r.name=p.n;r.unit=p.u;r.inCat=true;}
+    if(sg.dataset.free){r.inCat=false;r.unit="قطعه";r.code="";}
+    else{var p=PRODUCTS[+sg.dataset.i];r.name=p.n;r.unit=p.u;r.inCat=true;r.code=p.c;}
     save();render();
     var f=document.querySelector('.item[data-id="'+r.id+'"] .sys'); if(f) f.focus();
     return;
@@ -183,7 +183,7 @@ function drawReportCanvas(){
   var dr=diffRows(), withDiff=dr.withDiff, matched=dr.matched;
   var FONT="Tahoma, Arial, sans-serif";
   var scale=2, pad=16;
-  var colIdx=34, colSys=72, colAct=72, colDiff=96;
+  var colIdx=50, colSys=72, colAct=72, colDiff=96;
   var tmp=document.createElement("canvas"), tctx=tmp.getContext("2d");
   tctx.font="15px "+FONT;
   var nameW=140;
@@ -224,7 +224,7 @@ function drawReportCanvas(){
   ctx.textAlign="right";
   ctx.fillText("الصنف",xName+nameW-8,y+headH/2);
   ctx.textAlign="center";
-  ctx.fillText("#",xIdx+colIdx/2,y+headH/2);
+  ctx.fillText("كود",xIdx+colIdx/2,y+headH/2);
   y+=headH;
 
   if(!withDiff.length){
@@ -248,8 +248,8 @@ function drawReportCanvas(){
       var label=fitText(ctx,r.name+" ("+r.unit+")",nameW-16);
       ctx.fillText(label,xName+nameW-8,y+rowH/2);
 
-      ctx.fillStyle="#6b7785"; ctx.textAlign="center"; ctx.direction="ltr"; ctx.font="13px "+FONT;
-      ctx.fillText(String(i+1),xIdx+colIdx/2,y+rowH/2);
+      ctx.fillStyle=r.code?"#0f766e":"#6b7785"; ctx.textAlign="center"; ctx.direction="ltr"; ctx.font="bold 13px "+FONT;
+      ctx.fillText(r.code?String(r.code):"—",xIdx+colIdx/2,y+rowH/2);
 
       ctx.strokeStyle="#e5e9ed"; ctx.beginPath(); ctx.moveTo(0,y+rowH); ctx.lineTo(W,y+rowH); ctx.stroke();
       y+=rowH;
