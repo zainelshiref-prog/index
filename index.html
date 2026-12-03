@@ -7,7 +7,7 @@
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#1d2733;--mut:#6b7785;--line:#dde3ea;--pri:#0f766e;--neg:#c0392b;--pos:#1e7e34;--ok:#6b7785}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px;padding-bottom:110px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px;padding-bottom:280px}
 header{background:var(--pri);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
 header h1{margin:0;font-size:19px}
 header small{opacity:.85}
@@ -35,12 +35,8 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 .bar{position:fixed;bottom:0;right:0;left:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .bar .in{max-width:560px;margin:0 auto}
 .sum{font-size:13px;color:var(--mut);margin-bottom:6px;text-align:center}
-.send{width:100%;padding:14px;border:0;border-radius:11px;background:#25d366;color:#073b1d;font-size:17px;font-weight:700}
-.copy{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--mut);font-size:14px;margin-top:6px}
-.copy:disabled{opacity:.5}
-.send{display:block;text-align:center;text-decoration:none;cursor:pointer}.send.off{opacity:.5;pointer-events:none}
-.send2{display:block;text-align:center;text-decoration:none;width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--mut);font-size:13px;margin-top:6px}
-.send2.off{opacity:.5;pointer-events:none}
+.send{width:100%;padding:14px;border:0;border-radius:11px;background:#25d366;color:#073b1d;font-size:17px;font-weight:700;display:block;text-align:center;text-decoration:none;cursor:pointer}
+.send.off{opacity:.5;pointer-events:none}
 .clear{background:none;border:0;color:var(--mut);font-size:13px;text-decoration:underline;margin-top:6px;width:100%}
 .warn{color:var(--neg);font-size:13px;margin-top:4px}
 </style>
@@ -59,8 +55,6 @@ input:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 <div class="bar"><div class="in">
   <div class="sum" id="sum">لسه مفيش أصناف</div>
   <button class="send off" id="imgBtn" disabled>🖼️ إرسال تقرير كصورة (واتساب)</button>
-  <a class="send2 off" id="sendBtn" target="_blank" rel="noopener">📤 إرسال كنص (بديل)</a>
-  <button class="copy" id="copyBtn" disabled>📋 نسخ التقرير نصي</button>
   <div class="sum" id="msg" style="margin:6px 0 0"></div>
 </div></div>
 
@@ -122,8 +116,9 @@ function update(){
   var done=rows.filter(function(r){return r.name&&diffOf(r)!==null;});
   var neg=done.filter(function(r){return diffOf(r)<0}).length, pos=done.filter(function(r){return diffOf(r)>0}).length;
   $("sum").textContent = rows.length? ("مكتمل "+done.length+" من "+rows.length+" • نقص "+neg+" • زيادة "+pos+" • مطابق "+(done.length-neg-pos)) : "لسه مفيش أصناف";
-  var okAll=done.length>0 && done.length===rows.length && $("cashier").value.trim(); var sb=$("sendBtn"); if(okAll){sb.classList.remove("off");sb.href="https://wa.me/?text="+encodeURIComponent(buildText());}else{sb.classList.add("off");sb.removeAttribute("href");} $("copyBtn").disabled=!okAll;
+  var okAll=done.length>0 && done.length===rows.length && $("cashier").value.trim();
   var ib=$("imgBtn"); if(okAll){ib.classList.remove("off");ib.disabled=false;}else{ib.classList.add("off");ib.disabled=true;}
+  fitBarSpaceReal();
 }
 function find(id){return rows.filter(function(r){return r.id==id})[0];}
 
@@ -174,40 +169,7 @@ function diffRows(){
   withDiff.sort(function(a,b){return Math.abs(b.df)-Math.abs(a.df);});
   return {withDiff:withDiff, matched:matched};
 }
-function buildText(){
-  var L=[], d=new Date();
-  var dr=diffRows(), withDiff=dr.withDiff, matched=dr.matched;
-
-  L.push("📋 *تقرير الجرد اليومي*");
-  L.push("👤 الكاشير: "+$("cashier").value.trim());
-  L.push("📅 "+todayStr()+" — "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}));
-  L.push("────────────");
-
-  if(withDiff.length){
-    L.push("⚠️ *"+withDiff.length+" صنف فيه فرق* (الأكبر أولًا):");
-    L.push("");
-    withDiff.forEach(function(x,i){
-      var r=x.r, df=x.df;
-      var tag = df<0 ? ("🔴 نقص "+fmt(Math.abs(df))) : ("🟢 زيادة "+fmt(df));
-      L.push((i+1)+") *"+r.name+"* ("+r.unit+") — "+tag);
-      L.push("   سيستم "+fmt(num(r.sys))+" ⟶ فعلي "+fmt(num(r.act)));
-    });
-  } else {
-    L.push("🎉 مفيش ولا صنف فيه فرق");
-  }
-
-  L.push("────────────");
-  L.push("✅ مطابق: "+matched.length+" صنف");
-  L.push("إجمالي الأصناف المجرودة: "+rows.length);
-  return L.join("\n");
-}
 function msg(t,bad){var m=$("msg");m.textContent=t;m.style.color=bad?"#c0392b":"#1e7e34";}
-
-$("copyBtn").onclick=function(){
-  var t=buildText();
-  try{navigator.clipboard.writeText(t).then(function(){msg("تم نسخ التقرير ✓")},function(){fallbackCopy(t)});}catch(e){fallbackCopy(t);}
-};
-function fallbackCopy(t){var x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy");msg("تم نسخ التقرير ✓");}catch(e){msg("تعذر النسخ",true);}document.body.removeChild(x);}
 
 /* ===== تقرير كصورة (جدول) ===== */
 function isAr(s){return /[؀-ۿ]/.test(s);}
@@ -327,8 +289,9 @@ function downloadBlob(blob,fname){
   msg("تم حفظ صورة التقرير — افتح واتساب وأرفقها من المعرض");
 }
 
-$("sendBtn").addEventListener("click",function(){if(!this.classList.contains("off"))this.href="https://wa.me/?text="+encodeURIComponent(buildText());});
-load(); render();
+function fitBarSpaceReal(){document.body.style.paddingBottom=(document.querySelector(".bar").offsetHeight+20)+"px";}
+window.addEventListener("resize",fitBarSpaceReal);
+load(); render(); fitBarSpaceReal();
 </script>
 </body>
 </html>
